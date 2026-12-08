@@ -23,6 +23,9 @@ export const METADATA_GROUPS = {
   "rodeo.ploozle/access": ["djIds"],
   "rodeo.ploozle/primary": ["primaryConnectionId"],
   "rodeo.ploozle/ambience": ["ambience"],
+  // A key of its own: older builds rewrite a whole group with only the fields
+  // they know, so sharing one with them would let them wipe every loop.
+  "rodeo.ploozle/loop": ["loopIds"],
 } as const satisfies Record<string, readonly (keyof RoomState)[]>;
 
 type GroupKey = keyof typeof METADATA_GROUPS;

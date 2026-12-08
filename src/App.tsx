@@ -12,6 +12,7 @@ import {
   useRoomState,
 } from "./lib/useOwlbear";
 import { hasOtherGmRunning, isAdvancer as electAdvancer } from "./lib/advancer";
+import { indexAfterEnd, pruneLoops, toggleLoop } from "./lib/loop";
 import { parseLink } from "./lib/parseLink";
 import { fetchTitle } from "./lib/fetchTitle";
 import { copyText } from "./lib/copyText";
@@ -478,7 +479,17 @@ export default function App() {
     } else if (index < room.currentIndex) {
       nextIndex = room.currentIndex - 1;
     }
-    patchRoom({ queue: nextQueue, currentIndex: nextIndex, isPlaying: nextPlaying });
+    patchRoom({
+      queue: nextQueue,
+      currentIndex: nextIndex,
+      isPlaying: nextPlaying,
+      loopIds: pruneLoops(room.loopIds, nextQueue),
+    });
+  }
+
+  function toggleLoopAt(id: string) {
+    if (!canControl) return;
+    patchRoom({ loopIds: toggleLoop(room.loopIds, id) });
   }
 
   function handleClearClick() {
@@ -495,7 +506,7 @@ export default function App() {
     if (!canControl) return;
     // Dropping currentIndex back to -1 unmounts the embed entirely, so the
     // stage returns to its empty state rather than holding the last track.
-    patchRoom({ queue: [], currentIndex: -1, isPlaying: false });
+    patchRoom({ queue: [], currentIndex: -1, isPlaying: false, loopIds: [] });
   }
 
   /**
@@ -514,10 +525,12 @@ export default function App() {
     });
   }
 
+  /** Moves on from a finished track, or starts it over if it is set to loop. */
   function advanceQueue() {
-    const { queue, currentIndex } = roomRef.current;
-    if (queue.length === 0) return;
-    const next = (currentIndex + 1) % queue.length;
+    const { queue, currentIndex, loopIds } = roomRef.current;
+    const next = indexAfterEnd(queue, currentIndex, loopIds);
+    if (next < 0) return;
+    // A fresh anchor on the same index is enough to replay it: see PlayerStage.
     patchRoom({ currentIndex: next, isPlaying: true, ...restartAnchor() });
   }
 
@@ -979,6 +992,7 @@ export default function App() {
       <ul className="queue">
         {room.queue.map((item, index) => {
           const isCurrent = index === room.currentIndex;
+          const looping = room.loopIds.includes(item.id);
           const expandable = isCurrent && currentIsPlaylist && playlistIds.length > 0;
           return (
             <li
@@ -1080,6 +1094,18 @@ export default function App() {
                     ▼
                   </button>
                 </span>
+              )}
+              {(canControl || looping) && (
+                <button
+                  className={looping ? "loop loop--on" : "loop"}
+                  onClick={() => toggleLoopAt(item.id)}
+                  disabled={!canControl}
+                  aria-pressed={looping}
+                  title={looping ? "Looping: plays again when it ends" : "Loop this track"}
+                  aria-label={looping ? `Stop looping ${item.title}` : `Loop ${item.title}`}
+                >
+                  ⟲
+                </button>
               )}
               {copyButton(item.id, item.url, item.title)}
               <button className="remove" onClick={() => removeAt(index)} disabled={!canControl} title="Remove">

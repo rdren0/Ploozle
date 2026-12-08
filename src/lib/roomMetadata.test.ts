@@ -184,6 +184,7 @@ describe("metadataUpdateFor", () => {
           ACCESS,
           "rodeo.ploozle/primary",
           "rodeo.ploozle/ambience",
+          "rodeo.ploozle/loop",
           ROOM_METADATA_KEY,
         ])
       );

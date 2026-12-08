@@ -66,6 +66,8 @@ export interface RoomState {
   primaryConnectionId: string | null;
   requests: SongRequest[]; // pending listener suggestions
   ambience: AmbienceStream[]; // looping beds that play under the queue
+  /** Queue items that replay instead of advancing when they finish: see lib/loop. */
+  loopIds: string[];
   /**
    * Where playback was at `anchorAt`, in seconds into the current track.
    * Clients extrapolate from this pair to stay roughly in step: while playing,
@@ -85,6 +87,7 @@ export const EMPTY_ROOM_STATE: RoomState = {
   primaryConnectionId: null,
   requests: [],
   ambience: [],
+  loopIds: [],
   anchorPosition: 0,
   anchorAt: 0,
   writerVersion: 0,

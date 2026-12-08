@@ -730,6 +730,28 @@ body {
   visibility: hidden;
 }
 
+.loop {
+  background: none;
+  border: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+.loop:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.loop--on {
+  color: var(--accent-fg);
+}
+
+/* Listeners see that a track loops, but can't change it. */
+.loop:disabled {
+  cursor: default;
+}
+
 .copy-link {
   background: none;
   border: none;
