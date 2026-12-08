@@ -3,7 +3,14 @@ import OBR, { Player } from "@owlbear-rodeo/sdk";
 import { maxPopoverHeight, measurePanel, popoverHeightFor } from "./popoverHeight";
 import { AdvancerCandidate, PRESENCE_TTL_MS } from "./advancer";
 import { EMPTY_ROOM_STATE, RoomState } from "../types";
-import { hasLegacyState, metadataUpdateFor, readRoomState } from "./roomMetadata";
+import {
+  WRITER_VERSION,
+  hasLegacyState,
+  metadataUpdateFor,
+  readRoomState,
+  reconcilePlayback,
+  touchesPlayback,
+} from "./roomMetadata";
 
 /** True once the extension is confirmed to be running inside Owlbear Rodeo. */
 export function useObrReady(): boolean {
@@ -227,7 +234,7 @@ export function useRoomState(
     OBR.room.getMetadata().then((metadata) => {
       if (unsubscribed) return;
       needsMigration.current = hasLegacyState(metadata);
-      const merged = readRoomState(metadata);
+      const merged = reconcilePlayback(latest.current, readRoomState(metadata));
       latest.current = merged;
       setState(merged);
       setLoaded(true);
@@ -235,7 +242,7 @@ export function useRoomState(
 
     return OBR.room.onMetadataChange((metadata) => {
       needsMigration.current = hasLegacyState(metadata);
-      const merged = readRoomState(metadata);
+      const merged = reconcilePlayback(latest.current, readRoomState(metadata));
       latest.current = merged;
       setState(merged);
       setLoaded(true);
@@ -244,6 +251,7 @@ export function useRoomState(
 
   function patchState(patch: Partial<RoomState>) {
     const next: RoomState = { ...latest.current, ...patch };
+    if (touchesPlayback(patch)) next.writerVersion = WRITER_VERSION;
     latest.current = next;
     setState(next);
 

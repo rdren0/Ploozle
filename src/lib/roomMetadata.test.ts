@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_ROOM_STATE, QueueItem, ROOM_METADATA_KEY, RoomState } from "../types";
-import { hasLegacyState, metadataUpdateFor, readRoomState } from "./roomMetadata";
+import {
+  WRITER_VERSION,
+  hasLegacyState,
+  metadataUpdateFor,
+  readRoomState,
+  reconcilePlayback,
+  touchesPlayback,
+} from "./roomMetadata";
 
 const PLAYBACK = "rodeo.ploozle/playback";
 const QUEUE = "rodeo.ploozle/queue";
@@ -70,6 +77,59 @@ describe("hasLegacyState", () => {
   });
 });
 
+describe("reconcilePlayback", () => {
+  const current = state({
+    writerVersion: WRITER_VERSION,
+    currentIndex: 2,
+    isPlaying: true,
+    anchorPosition: 120,
+    anchorAt: 5000,
+  });
+
+  // The bug: a window nobody can find, still running a build from before the
+  // single-writer election, kept dragging the room back to its own position.
+  it("ignores an older build's playback once a current one has written", () => {
+    const stale = state({ currentIndex: 2, isPlaying: true, anchorPosition: 0, anchorAt: 9000 });
+    expect(reconcilePlayback(current, stale)).toEqual(current);
+  });
+
+  it("ignores an older build stopping the room", () => {
+    const stale = state({ currentIndex: 2, isPlaying: false, anchorPosition: 80, anchorAt: 9000 });
+    expect(reconcilePlayback(current, stale).isPlaying).toBe(true);
+  });
+
+  it("still takes everything else from an older build's write", () => {
+    const queue = [track("a")];
+    expect(reconcilePlayback(current, state({ queue })).queue).toEqual(queue);
+  });
+
+  it("takes a current write", () => {
+    const next = state({ writerVersion: WRITER_VERSION, anchorPosition: 135, anchorAt: 9000 });
+    expect(reconcilePlayback(current, next)).toEqual(next);
+  });
+
+  it("believes an older build when no current one has written yet", () => {
+    const next = state({ isPlaying: true, anchorPosition: 30, anchorAt: 9000 });
+    expect(reconcilePlayback(EMPTY_ROOM_STATE, next)).toEqual(next);
+  });
+
+  it("recognises what metadataUpdateFor writes as current", () => {
+    const update = metadataUpdateFor(state(), { isPlaying: true });
+    const written = readRoomState(update);
+    expect(reconcilePlayback(current, written)).toEqual(written);
+  });
+});
+
+describe("touchesPlayback", () => {
+  it("is true for a playback field", () => {
+    expect(touchesPlayback({ anchorAt: 1 })).toBe(true);
+  });
+
+  it("is false for anything else", () => {
+    expect(touchesPlayback({ queue: [] })).toBe(false);
+  });
+});
+
 describe("metadataUpdateFor", () => {
   it("writes only the group a patch touches", () => {
     const update = metadataUpdateFor(state({ isPlaying: true }), { isPlaying: true });
@@ -103,6 +163,7 @@ describe("metadataUpdateFor", () => {
       isPlaying: true,
       anchorPosition: 12,
       anchorAt: 77,
+      writerVersion: WRITER_VERSION,
     });
   });
 
@@ -123,6 +184,7 @@ describe("metadataUpdateFor", () => {
           ACCESS,
           "rodeo.ploozle/primary",
           "rodeo.ploozle/ambience",
+          "rodeo.ploozle/loop",
           ROOM_METADATA_KEY,
         ])
       );
@@ -138,7 +200,7 @@ describe("metadataUpdateFor", () => {
       const update = metadataUpdateFor(next, {}, true);
       // Re-reading drops the cleared legacy key, as Owlbear would.
       delete update[ROOM_METADATA_KEY];
-      expect(readRoomState(update)).toEqual(next);
+      expect(readRoomState(update)).toEqual({ ...next, writerVersion: WRITER_VERSION });
     });
   });
 });
