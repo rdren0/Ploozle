@@ -656,7 +656,10 @@ export default function App() {
           }}
           canControl={canControl}
           onLocalTransport={(playing) => {
-            if (!canControl) return;
+            // Not every pause in a window is somebody's decision: a window
+            // nobody is looking at can be paused by its own device, and that
+            // must not stop the room. The heartbeat restarts it instead.
+            if (!canControl || !isAdvancer()) return;
             patchRoom({ isPlaying: playing, ...anchorHere() });
           }}
           onPlaylistLoaded={setPlaylistIds}

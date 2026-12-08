@@ -73,6 +73,8 @@ export interface RoomState {
    */
   anchorPosition: number;
   anchorAt: number; // epoch ms, from the writing client's clock
+  /** Which build last wrote playback state: see lib/roomMetadata. */
+  writerVersion: number;
 }
 
 export const EMPTY_ROOM_STATE: RoomState = {
@@ -85,6 +87,7 @@ export const EMPTY_ROOM_STATE: RoomState = {
   ambience: [],
   anchorPosition: 0,
   anchorAt: 0,
+  writerVersion: 0,
 };
 
 export const ROOM_METADATA_KEY = "rodeo.ploozle/state";

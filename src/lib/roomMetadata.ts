@@ -11,7 +11,13 @@ import { EMPTY_ROOM_STATE, ROOM_METADATA_KEY, RoomState } from "../types";
  * that is inherent — but a request can no longer undo a track change.
  */
 export const METADATA_GROUPS = {
-  "rodeo.ploozle/playback": ["currentIndex", "isPlaying", "anchorPosition", "anchorAt"],
+  "rodeo.ploozle/playback": [
+    "currentIndex",
+    "isPlaying",
+    "anchorPosition",
+    "anchorAt",
+    "writerVersion",
+  ],
   "rodeo.ploozle/queue": ["queue"],
   "rodeo.ploozle/requests": ["requests"],
   "rodeo.ploozle/access": ["djIds"],
@@ -20,6 +26,20 @@ export const METADATA_GROUPS = {
 } as const satisfies Record<string, readonly (keyof RoomState)[]>;
 
 type GroupKey = keyof typeof METADATA_GROUPS;
+
+const PLAYBACK_KEY = "rodeo.ploozle/playback";
+
+/**
+ * Stamped on every playback write. Raise it when a change to how playback is
+ * written must not be undone by windows still running an older build.
+ *
+ * A window keeps the code it loaded for as long as it stays open, and that can
+ * be a tab nobody can find. A build from before the single-writer election
+ * publishes its own position every 15s however many other windows are open,
+ * sending the whole room back to wherever it happens to be. It rewrites only
+ * the fields it knows about, so its writes arrive without this stamp.
+ */
+export const WRITER_VERSION = 1;
 
 const GROUP_KEYS = Object.keys(METADATA_GROUPS) as GroupKey[];
 
@@ -47,6 +67,28 @@ export function readRoomState(metadata: Metadata): RoomState {
     if (group) state = { ...state, ...group };
   }
   return state;
+}
+
+/** Whether a patch writes playback state, and so has to carry the stamp. */
+export function touchesPlayback(patch: Partial<RoomState>): boolean {
+  return Object.keys(patch).some((field) => OWNER.get(field as keyof RoomState) === PLAYBACK_KEY);
+}
+
+/**
+ * The state to adopt when `next` arrives: everything in it, except playback
+ * written by an older build once a current one has been heard from. The room's
+ * own copy is left wrong until the next current write, which is at most one
+ * anchor heartbeat away while anything is playing.
+ *
+ * Before any current write there is nothing better to believe, so a room that
+ * only has old clients in it keeps working as it did.
+ */
+export function reconcilePlayback(previous: RoomState, next: RoomState): RoomState {
+  if (next.writerVersion >= previous.writerVersion) return next;
+  const held = Object.fromEntries(
+    METADATA_GROUPS[PLAYBACK_KEY].map((field) => [field, previous[field]])
+  );
+  return { ...next, ...held };
 }
 
 /** Whether this room still carries the pre-split single key. */
@@ -85,7 +127,7 @@ export function metadataUpdateFor(
       // key it is read from, so the value type always matches.
       (group as Record<string, unknown>)[field] = next[field];
     }
-    update[key] = group;
+    update[key] = key === PLAYBACK_KEY ? { ...group, writerVersion: WRITER_VERSION } : group;
   }
 
   // Removing the legacy key stops it shadowing later group writes on clients
